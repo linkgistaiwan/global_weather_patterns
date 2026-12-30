@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全球氣候與天氣型態 (Global Weather Patterns)</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --wind-speed-mult: 1;
+      --anim-state: running;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background: radial-gradient(circle at 30% 18%, #0f172a 0%, #050a18 58%, #02040a 100%);
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    @keyframes flowSlow {
+      from { stroke-dashoffset: 36; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    .cell-warm-stream {
+      stroke-dasharray: 7 5;
+      animation: flowSlow calc(1.4s / var(--wind-speed-mult)) linear infinite;
+      animation-play-state: var(--anim-state);
+    }
+
+    .cell-cold-stream {
+      stroke-dasharray: 7 5;
+      animation: flowSlow calc(1.5s / var(--wind-speed-mult)) linear infinite;
+      animation-play-state: var(--anim-state);
+    }
+
+    .ani-layer, .label-layer {
+      transition: opacity 0.25s ease;
+    }
+
+    .layer-hidden, .label-hidden {
+      opacity: 0 !important;
+      pointer-events: none;
+    }
+
+    .toggle-btn.active {
+      background: linear-gradient(135deg, #c27834 0%, #9a5216 100%);
+      color: #ffffff;
+      border-color: #f59e0b;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="w-full border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-wide text-white leading-tight">全球氣候與天氣型態</h1>
+          <p class="text-xs text-sky-300/80">Global Weather Patterns · 真實地圖 · 等壓線 · 分層設色降雨</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-licence" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-sky-500/60 hover:bg-slate-800 transition cursor-pointer">
+          License
+        </button>
+        <button id="btn-credits" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-sky-500/60 hover:bg-slate-800 transition cursor-pointer">
+          Credits
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row gap-5 items-stretch">
+
+    <!-- 左側主舞台 -->
+    <section class="flex-1 flex flex-col glass-panel rounded-2xl shadow-2xl overflow-hidden relative">
+      <!-- 狀態列 -->
+      <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-950/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="month-badge" class="font-semibold text-amber-300">July · 7 月</span>
+          <span id="sun-badge" class="px-2 py-0.5 rounded-full bg-orange-500/15 border border-orange-400/30 text-orange-300 text-[10px] font-medium">
+            太陽直射點：23.4°N (北半球夏季)
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-slate-400">
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded-full bg-purple-500 inline-block"></span>ITCZ</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded-full bg-blue-600 inline-block"></span>H 高壓</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded-full bg-red-600 inline-block"></span>L 低壓</span>
+        </div>
+      </div>
+
+      <!-- SVG 地圖與動畫畫布 -->
+      <div class="flex-1 flex items-center justify-center p-2 sm:p-4 relative bg-slate-950/30">
+        <div class="relative w-full max-w-[820px]" style="aspect-ratio: 820 / 450;">
+          <svg id="scene" viewBox="0 0 820 450" class="w-full h-full block rounded-lg overflow-hidden" role="img" aria-label="全球氣候與天氣型態模擬地圖">
+            <defs>
+              <clipPath id="rectMapClip">
+                <rect x="120" y="36" width="680" height="376" />
+              </clipPath>
+              <!-- 降雨漸變微柔濾鏡 (貼近原圖清晰的分層設色邊界) -->
+              <filter id="precipSoftBlur" x="-10%" y="-10%" width="120%" height="120%">
+                <feGaussianBlur stdDeviation="1.8" />
+              </filter>
+              <!-- 分層設色平滑漸層 (外層淡橘 -> 中層草綠 -> 核心藍紫) -->
+              <radialGradient id="gradOrange" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#f3b680" stop-opacity="0.96" />
+                <stop offset="78%" stop-color="#f3b680" stop-opacity="0.88" />
+                <stop offset="100%" stop-color="#f3ee95" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="gradGreen" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#6ab04c" stop-opacity="0.96" />
+                <stop offset="76%" stop-color="#6ab04c" stop-opacity="0.88" />
+                <stop offset="100%" stop-color="#f3b680" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="gradBlue" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#5a72e6" stop-opacity="0.98" />
+                <stop offset="74%" stop-color="#687ef2" stop-opacity="0.9" />
+                <stop offset="100%" stop-color="#6ab04c" stop-opacity="0" />
+              </radialGradient>
+              <marker id="arrowWarm" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="#ef4444" />
+              </marker>
+              <marker id="arrowCold" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+            </defs>
+
+            <!-- 1. 單一淡色矩形世界地圖底圖 (真實影像 + 復古淡色濾鏡) -->
+            <g id="BaseMap">
+              <rect x="120" y="36" width="680" height="376" fill="#d8e9f5" stroke="#334155" stroke-width="2" />
+
+              <g clip-path="url(#rectMapClip)">
+                <!-- 真實世界地圖 (Equirectangular 投影，去飽和淡色處理) -->
+                <image id="realWorldMap"
+                  href="https://upload.wikimedia.org/wikipedia/commons/thumb/2/23/Blue_Marble_2002.png/1280px-Blue_Marble_2002.png"
+                  x="120" y="36" width="680" height="376"
+                  preserveAspectRatio="xMidYMid slice"
+                  style="filter: grayscale(70%) sepia(22%) brightness(1.18) contrast(0.85); opacity: 0.92;" />
+
+                <!-- 淡藍色海洋微調層 -->
+                <rect x="120" y="36" width="680" height="376" fill="#d8e9f5" fill-opacity="0.14" />
+
+                <!-- 經緯度網格 -->
+                <g stroke="#60a5fa" stroke-opacity="0.55" stroke-width="0.9" fill="none">
+                  <line x1="120" y1="99"  x2="800" y2="99" />
+                  <line x1="120" y1="161" x2="800" y2="161" />
+                  <line x1="120" y1="287" x2="800" y2="287" />
+                  <line x1="120" y1="349" x2="800" y2="349" />
+                  <line x1="233" y1="36"  x2="233" y2="412" />
+                  <line x1="347" y1="36"  x2="347" y2="412" />
+                  <line x1="460" y1="36"  x2="460" y2="412" />
+                  <line x1="573" y1="36"  x2="573" y2="412" />
+                  <line x1="687" y1="36"  x2="687" y2="412" />
+                </g>
+
+                <!-- 虛線參考緯線 (極圈、回歸線、赤道) -->
+                <g stroke="#475569" stroke-opacity="0.72" stroke-width="1.3" stroke-dasharray="6 4" fill="none">
+                  <line x1="120" y1="74"  x2="800" y2="74" />
+                  <line x1="120" y1="175" x2="800" y2="175" />
+                  <line x1="120" y1="224" x2="800" y2="224" />
+                  <line x1="120" y1="273" x2="800" y2="273" />
+                  <line x1="120" y1="374" x2="800" y2="374" />
+                </g>
+
+                <!-- 2. 圖層: Precipitation_Ani (分層設色降雨分布: 由 Canvas 依真實地圖海岸線自動裁切，100% 不溢到海面上) -->
+                <g id="Precipitation_Ani" class="ani-layer" opacity="0.88" style="mix-blend-mode: multiply;">
+                  <foreignObject x="120" y="36" width="680" height="376" style="pointer-events: none;">
+                    <canvas id="precipLandCanvas" width="680" height="376" style="width:680px;height:376px;display:block;mix-blend-mode:multiply;"></canvas>
+                  </foreignObject>
+                </g>
+
+                <!-- 3. 圖層: ITCZ_Ani (紫色波浪線) -->
+                <g id="ITCZ_Ani" class="ani-layer">
+                  <path id="itczShadow" d="" fill="none" stroke="#ffffff" stroke-width="5.2" stroke-opacity="0.65" stroke-linecap="round" />
+                  <path id="itczPath" d="" fill="none" stroke="#9333ea" stroke-width="3.2" stroke-linecap="round" />
+                </g>
+
+                <!-- 4. 圖層: Pressure_Ani (氣壓梯度等壓線 + H藍 / L紅) -->
+                <g id="Pressure_Ani" class="ani-layer" font-family="Inter, Arial, sans-serif" font-weight="800" text-anchor="middle" dominant-baseline="central"></g>
+
+                <!-- 經緯度數字標記 -->
+                <g id="GridNumbers" font-size="11" font-weight="700" fill="#1e293b">
+                  <text x="233" y="50" text-anchor="middle">120°</text>
+                  <text x="347" y="50" text-anchor="middle">60°</text>
+                  <text x="460" y="50" text-anchor="middle">0°</text>
+                  <text x="573" y="50" text-anchor="middle">60°</text>
+                  <text x="687" y="50" text-anchor="middle">120°</text>
+
+                  <text x="233" y="405" text-anchor="middle">120°</text>
+                  <text x="347" y="405" text-anchor="middle">60°</text>
+                  <text x="460" y="405" text-anchor="middle">0°</text>
+                  <text x="573" y="405" text-anchor="middle">60°</text>
+                  <text x="687" y="405" text-anchor="middle">120°</text>
+
+                  <text x="126" y="103">60°</text>
+                  <text x="126" y="165">30°</text>
+                  <text x="126" y="228">0°</text>
+                  <text x="126" y="291">30°</text>
+                  <text x="126" y="353">60°</text>
+                </g>
+
+                <!-- 特殊緯線名稱 -->
+                <g id="General_Lab" class="label-layer" font-size="10.5" font-style="italic" font-weight="700" fill="#334155">
+                  <text x="632" y="86" text-anchor="middle">Arctic Circle (66.5° N)</text>
+                  <text x="706" y="171" text-anchor="middle">Tropic of Cancer (23.5° N)</text>
+                  <text x="668" y="220" text-anchor="middle">Equator</text>
+                  <text x="712" y="269" text-anchor="middle">Tropic of Capricorn (23.5° S)</text>
+                  <text x="632" y="370" text-anchor="middle">Antarctic Circle (66.5° S)</text>
+                </g>
+
+                <!-- 降雨分層設色圖例盒 -->
+                <g id="Precip_Legend" transform="translate(684, 316)">
+                  <rect x="0" y="0" width="112" height="92" fill="#f8fafc" fill-opacity="0.96" stroke="#1e293b" stroke-width="1.4" />
+                  <text x="56" y="15" font-size="10" font-weight="700" fill="#0f172a" text-anchor="middle">Monthly</text>
+                  <text x="56" y="27" font-size="10" font-weight="700" fill="#0f172a" text-anchor="middle">precipitation (mm)</text>
+                  <rect x="10" y="34" width="32" height="10" fill="#fef99f" stroke="#334155" stroke-width="0.8" />
+                  <text x="48" y="42" font-size="9.5" font-weight="700" fill="#0f172a">&lt; 25</text>
+                  <rect x="10" y="48" width="32" height="10" fill="#f8c291" stroke="#334155" stroke-width="0.8" />
+                  <text x="48" y="56" font-size="9.5" font-weight="700" fill="#0f172a">25 - 50</text>
+                  <rect x="10" y="62" width="32" height="10" fill="#6ab04c" stroke="#334155" stroke-width="0.8" />
+                  <text x="48" y="70" font-size="9.5" font-weight="700" fill="#0f172a">50 - 150</text>
+                  <rect x="10" y="76" width="32" height="10" fill="#687ef2" stroke="#334155" stroke-width="0.8" />
+                  <text x="48" y="84" font-size="9.5" font-weight="700" fill="#0f172a">&gt; 150</text>
+                </g>
+              </g>
+            </g>
+
+            <!-- 5. 圖層: GlobalCirc_Ani (左側 Hadley Cells profile view + Polar front) -->
+            <g id="GlobalCirc_Ani" class="ani-layer" fill="none" stroke-linecap="round"></g>
+
+            <!-- 動態圖層標籤 -->
+            <g id="ITCZ_Lab" class="label-layer">
+              <text id="itczLabelLeft" x="155" y="202" fill="#1e293b" font-size="11.5" font-weight="800">I.T.C.Z.</text>
+              <text id="itczLabelRight" x="748" y="202" fill="#1e293b" font-size="11.5" font-weight="800">I.T.C.Z.</text>
+            </g>
+
+            <g id="Press_Lab" class="label-layer" font-size="11" font-weight="700" fill="#1e293b">
+              <text x="330" y="148" text-anchor="middle">Subtropical highs</text>
+              <text x="425" y="314" text-anchor="middle">Subtropical highs</text>
+            </g>
+
+            <g id="Circ_Lab" class="label-layer" font-size="11" font-weight="700" fill="#e2e8f0">
+              <text x="48" y="224" transform="rotate(-90 48 224)" text-anchor="middle">Hadley Cells (profile view)</text>
+              <text x="48" y="80"  transform="rotate(-90 48 80)"  text-anchor="middle" fill="#93c5fd">Polar front</text>
+              <text x="48" y="346" transform="rotate(-90 48 346)" text-anchor="middle" fill="#93c5fd">Polar front</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- 隱藏彩蛋：E_version (按住 Shift 顯示) -->
+        <div id="E_version" class="hidden absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-slate-950/90 border border-sky-500/60 text-[11px] font-mono text-sky-300 shadow-lg">
+          E_version · v3.0 (Shift Held)
+        </div>
+      </div>
+
+      <!-- 底部控制區 -->
+      <div class="p-3 sm:p-4 border-t border-slate-800/90 bg-slate-950/70 flex flex-col gap-3">
+        <!-- 圖層開關列 -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button id="btn-labels-toggle" class="px-3.5 py-1.5 rounded-xl border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 text-xs font-semibold flex items-center gap-2 transition cursor-pointer">
+            <span id="label-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="label-toggle-text">標籤：開 (L_On)</span>
+          </button>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button data-layer="GlobalCirc" class="toggle-btn active px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-900/80 text-xs font-semibold text-slate-200 transition cursor-pointer">
+              Hadley Cells Profile
+            </button>
+            <button data-layer="ITCZ" class="toggle-btn active px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-900/80 text-xs font-semibold text-slate-200 transition cursor-pointer">
+              ITCZ
+            </button>
+            <button data-layer="Pressure" class="toggle-btn active px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-900/80 text-xs font-semibold text-slate-200 transition cursor-pointer">
+              Pressure (等壓線)
+            </button>
+            <button data-layer="Precipitation" class="toggle-btn active px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-900/80 text-xs font-semibold text-slate-200 transition cursor-pointer">
+              Precipitation (降雨)
+            </button>
+          </div>
+        </div>
+
+        <!-- 12 個月時間軸與播放控制列 -->
+        <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-800/70">
+          <div class="flex items-center gap-1.5">
+            <button id="stepBack" class="w-8 h-8 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-bold cursor-pointer" title="上一個月">◀|</button>
+            <button id="playButton" class="w-9 h-8 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer" title="播放 / 暫停">▶</button>
+            <button id="stepForward" class="w-8 h-8 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-bold cursor-pointer" title="下一個月">|▶</button>
+          </div>
+
+          <div class="flex-1 min-w-[240px] flex flex-col gap-1">
+            <input id="timeline" type="range" min="0" max="11.99" step="0.05" value="0" class="w-full accent-amber-400 cursor-pointer" />
+            <div class="grid grid-cols-12 text-[10px] text-slate-400 text-center">
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="0">Jan</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="1">Feb</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="2">Mar</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="3">Apr</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="4">May</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="5">Jun</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="6">Jul</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="7">Aug</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="8">Sep</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="9">Oct</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="10">Nov</button>
+              <button class="month-tick cursor-pointer hover:text-amber-300" data-month="11">Dec</button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 bg-slate-900/80 border border-slate-700/80 rounded-lg px-2.5 py-1">
+            <label for="speed-slider" class="text-[11px] text-slate-400">速度</label>
+            <input id="speed-slider" type="range" min="0.4" max="2.5" step="0.2" value="1" class="w-16 accent-sky-400 cursor-pointer" />
+            <span id="speed-val" class="text-[11px] font-mono text-sky-300 w-7">1.0x</span>
+          </div>
+
+          <div id="frameInfo" class="text-xs font-mono text-slate-300 min-w-[78px] text-right">Jul. · 7 月</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：季節說明面板 -->
+    <aside class="w-full lg:w-72 xl:w-80 flex flex-col gap-4">
+      <div class="glass-panel rounded-2xl p-5 shadow-xl flex-1 flex flex-col">
+        <div class="flex items-center gap-2 mb-3">
+          <span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[11px] font-semibold border border-amber-500/30" id="season-code">JAN</span>
+          <h2 class="text-base font-bold text-white" id="season-title">北半球冬季 · 南半球夏季</h2>
+        </div>
+        <p class="text-sm text-slate-300 leading-relaxed mb-4" id="season-desc">
+          太陽直射南半球，<strong>ITCZ</strong> 南移至南美洲與澳洲；歐亞大陸強烈冷卻形成龐大的<strong>西伯利亞冷高壓 (H)</strong> 與密集等壓線。
+        </p>
+        <div class="grid grid-cols-2 gap-2 mt-auto pt-3 border-t border-slate-800">
+          <button data-jump="1"  class="jump-btn px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 hover:bg-slate-800 text-xs text-slate-200 cursor-pointer">1 月 (冬)</button>
+          <button data-jump="31" class="jump-btn px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 hover:bg-slate-800 text-xs text-slate-200 cursor-pointer">4 月 (春)</button>
+          <button data-jump="61" class="jump-btn px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 hover:bg-slate-800 text-xs text-slate-200 cursor-pointer">7 月 (夏)</button>
+          <button data-jump="91" class="jump-btn px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 hover:bg-slate-800 text-xs text-slate-200 cursor-pointer">10 月 (秋)</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- License Modal -->
+  <div id="modal-licence" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-white">License</h3>
+        <button data-close="modal-licence" class="text-slate-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <p class="text-sm text-slate-300 leading-relaxed mb-4">
+        本互動模擬器採用 NASA Blue Marble 2002（Public Domain / Wikimedia Commons）真實世界地圖，僅供地球科學教育與學習示範使用。
+      </p>
+      <div class="flex justify-end">
+        <button data-close="modal-licence" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Credits Modal -->
+  <div id="modal-credits" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-white">Credits</h3>
+        <button data-close="modal-credits" class="text-slate-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="text-sm text-slate-300 space-y-2 mb-5">
+        <p>• <strong>原始參考：</strong>Global Weather Patterns (SWF)</p>
+        <p>• <strong>地圖底圖：</strong>NASA Blue Marble 2002</p>
+        <p>• <strong>功能：</strong>12 個月連續動畫、像素級陸地降雨遮罩、等壓線與雙核心高壓脊</p>
+      </div>
+      <div class="flex justify-end">
+        <button data-close="modal-credits" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const monthsEn = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
+    const monthsFull = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const monthsZh = ['1 月', '2 月', '3 月', '4 月', '5 月', '6 月', '7 月', '8 月', '9 月', '10 月', '11 月', '12 月'];
+    const monthCodes = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+    let currentMonth = 0; // 預設 1 月 (January)
+    let playing = false;
+    let labelsVisible = true;
+    let speedMult = 1.0;
+    let timer = null;
+
+    const layerState = {
+      GlobalCirc: true,
+      ITCZ: true,
+      Pressure: true,
+      Precipitation: true
+    };
+
+    const monthBadge = document.getElementById('month-badge');
+    const sunBadge = document.getElementById('sun-badge');
+    const frameInfo = document.getElementById('frameInfo');
+    const timeline = document.getElementById('timeline');
+    const playButton = document.getElementById('playButton');
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    // 真實地圖像素級陸地遮罩：從 Blue_Marble_2002 自動偵測陸地/海洋
+    let landMaskCanvas = null;
+    let landMaskReady = false;
+    (function initRealLandMask() {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const w = 680, h = 376;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        // 模擬 preserveAspectRatio="xMidYMid slice"
+        const scale = Math.max(w / img.width, h / img.height);
+        const sw = img.width * scale, sh = img.height * scale;
+        const dx = (w - sw) / 2, dy = (h - sh) / 2;
+        ctx.drawImage(img, dx, dy, sw, sh);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          // Blue Marble 中海洋的藍色明顯大於紅色與綠色，陸地則是綠/黃/褐/白
+          const isOcean = (b > r + 14) && (b > g + 4) && (b < 210);
+          if (isOcean) {
+            d[i + 3] = 0; // 海洋設為完全透明
+          } else {
+            d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255; // 陸地保留為遮罩
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+        landMaskCanvas = c;
+        landMaskReady = true;
+        renderChoroplethPrecip(0);
+      };
+      img.src = 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/23/Blue_Marble_2002.png/1280px-Blue_Marble_2002.png';
+    })();
+
+    function renderChoroplethPrecip(season) {
+      const canvas = document.getElementById('precipLandCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      if (!layerState.Precipitation) return;
+
+      // 連續季節權重：m = 0 (Jan) ~ 11 (Dec)
+      const m = ((currentMonth % 12) + 12) % 12;
+      const nhSummer = 0.5 - 0.5 * Math.cos((m / 12) * Math.PI * 2); // 7月=1, 1月=0
+      const shSummer = 1 - nhSummer; // 1月=1, 7月=0
+      const winterWesterlies = Math.pow(shSummer, 1.05);
+      const monsoon = smoothstep(0.15, 0.92, nhSummer);
+
+      // 1. 建立畫布狀態、鋪設第一階 < 25 mm (淡黃) 底色，並對齊 SVG 地圖座標 (x:120, y:36)
+      ctx.save();
+      ctx.fillStyle = '#f7f29e';
+      ctx.fillRect(-12, -12, w + 24, h + 24);
+      ctx.filter = 'blur(2.2px)';
+      ctx.translate(-120, -36);
+
+      const drawEll = (cx, cy, rx, ry, rotDeg = 0, fill = '#f5c191') => {
+        if (rx <= 0.5 || ry <= 0.5) return;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, (rotDeg * Math.PI) / 180, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+      };
+
+      // 各洲代表城市真實逐月降雨量線性插值 (mm): Climate-Data.org / WMO
+      const sampleMonthly = (arr, monthVal) => {
+        const i0 = Math.floor(monthVal) % 12;
+        const i1 = (i0 + 1) % 12;
+        const f = monthVal - Math.floor(monthVal);
+        return arr[i0] * (1 - f) + arr[i1] * f;
+      };
+
+      // 北美洲 10 大代表城市真實逐月降雨量 (mm): Climate-Data.org / NOAA / ECCC
+      const naNewYorkMM     = sampleMonthly([ 89,  79, 108, 104, 100, 115, 117, 116, 105, 111,  91, 111], m); // 紐約 (美東)
+      const naMiamiMM       = sampleMonthly([ 52,  57,  76,  86, 141, 246, 165, 226, 212, 162,  83,  52], m); // 邁阿密 (美東南)
+      const naChicagoMM     = sampleMonthly([ 52,  49,  67,  94, 114, 104,  94, 107,  82,  87,  66,  57], m); // 芝加哥 (美中)
+      const naHoustonMM     = sampleMonthly([ 92,  76,  84,  94, 133, 144,  96,  96, 104, 131, 105,  95], m); // 休士頓 (美南)
+      const naLosAngelesMM  = sampleMonthly([ 79,  92,  61,  23,   8,   2,   0,   1,   6,  17,  26,  59], m); // 洛杉磯 (美西南)
+      const naSeattleMM     = sampleMonthly([147, 100, 107,  78,  56,  41,  18,  26,  43,  97, 160, 150], m); // 西雅圖 (美西北)
+      const naPhoenixMM     = sampleMonthly([ 21,  22,  24,   7,   3,   2,  22,  26,  20,  15,  15,  23], m); // 鳳凰城 (美西南沙漠)
+      const naTorontoMM     = sampleMonthly([ 62,  54,  59,  73,  79,  76,  76,  78,  76,  68,  76,  68], m); // 多倫多 (加東)
+      const naVancouverMM   = sampleMonthly([168, 115, 114,  88,  65,  54,  36,  38,  51, 121, 189, 162], m); // 溫哥華 (加西)
+      const naMexicoCityMM  = sampleMonthly([ 11,   6,  11,  26,  56, 135, 175, 169, 144,  62,  13,   7], m); // 墨西哥城 (高地)
+
+      // 歐洲 15 大代表城市真實逐月降雨量 (mm): Climate-Data.org / 各國氣象局
+      const euLondonMM      = sampleMonthly([ 59,  45,  42,  46,  53,  50,  48,  52,  50,  65,  65,  62], m); // 倫敦 (西歐海洋性)
+      const euParisMM       = sampleMonthly([ 51,  41,  47,  49,  63,  49,  56,  56,  49,  59,  54,  61], m); // 巴黎 (西歐海洋性)
+      const euAmsterdamMM   = sampleMonthly([ 70,  51,  57,  46,  59,  65,  76,  85,  78,  89,  86,  80], m); // 阿姆斯特丹 (西歐海洋性)
+      const euBerlinMM      = sampleMonthly([ 45,  36,  41,  37,  54,  61,  70,  58,  47,  41,  44,  49], m); // 柏林 (溫帶大陸性過渡)
+      const euZurichMM      = sampleMonthly([ 68,  60,  77,  84, 115, 122, 124, 115,  95,  86,  81,  84], m); // 蘇黎世 (高地/大陸性)
+      const euViennaMM      = sampleMonthly([ 38,  38,  46,  45,  66,  70,  70,  69,  56,  45,  45,  44], m); // 維也納 (中歐大陸性)
+      const euStockholmMM   = sampleMonthly([ 37,  29,  29,  31,  37,  55,  64,  66,  51,  51,  53,  46], m); // 斯德哥爾摩 (北歐大陸性)
+      const euRomeMM        = sampleMonthly([ 67,  71,  60,  66,  45,  29,  18,  26,  63, 103, 111,  89], m); // 羅馬 (地中海型)
+      const euBarcelonaMM   = sampleMonthly([ 41,  35,  38,  49,  47,  35,  23,  40,  74,  92,  58,  47], m); // 巴塞隆納 (地中海型)
+      const euAthensMM      = sampleMonthly([ 57,  47,  41,  31,  23,  11,   6,   6,  19,  43,  66,  76], m); // 雅典 (地中海型)
+      const euPragueMM      = sampleMonthly([ 32,  29,  38,  39,  71,  79,  78,  70,  46,  39,  39,  38], m); // 布拉格 (中歐大陸性)
+      const euBudapestMM    = sampleMonthly([ 37,  37,  37,  45,  62,  66,  53,  50,  49,  46,  53,  48], m); // 布達佩斯 (中歐大陸性)
+      const euLisbonMM      = sampleMonthly([ 96,  80,  56,  55,  43,  18,   5,   6,  32,  85, 107, 112], m); // 里斯本 (地中海型)
+      const euMadridMM      = sampleMonthly([ 37,  36,  35,  46,  48,  24,  10,  11,  25,  56,  58,  48], m); // 馬德里 (半乾旱/地中海過渡)
+      const euMunichMM      = sampleMonthly([ 55,  50,  65,  72, 105, 116, 114, 102,  78,  66,  62,  64], m); // 慕尼黑 (阿爾卑斯山麓大陸性)
+
+      // 俄羅斯 20 大代表城市真實逐月降水量 (含降雪折算水量 mm): Climate-Data.org
+      const ruMoscowMM          = sampleMonthly([ 46,  40,  39,  41,  64,  77,  80,  72,  64,  61,  50,  44], m); // 莫斯科 (東歐平原大陸性)
+      const ruStPetersburgMM    = sampleMonthly([ 48,  37,  38,  38,  50,  72,  82,  86,  64,  65,  59,  56], m); // 聖彼得堡 (波羅的海沿岸)
+      const ruKazanMM           = sampleMonthly([ 41,  34,  35,  36,  44,  66,  65,  59,  52,  51,  48,  44], m); // 喀山 (伏爾加河中游)
+      const ruSochiMM           = sampleMonthly([184, 135, 121, 112, 106, 105, 120, 121, 124, 169, 191, 196], m); // 索契 (黑海沿岸副熱帶濕潤：秋冬最高峰)
+      const ruYekaterinburgMM   = sampleMonthly([ 29,  21,  25,  33,  51,  78,  89,  71,  52,  42,  38,  32], m); // 葉卡捷琳堡 (烏拉山東麓)
+      const ruNovosibirskMM     = sampleMonthly([ 25,  18,  21,  27,  39,  66,  72,  66,  47,  39,  35,  31], m); // 新西伯利亞 (西西伯利亞)
+      const ruIrkutskMM         = sampleMonthly([ 13,   8,  11,  20,  35,  66, 113,  93,  50,  27,  18,  16], m); // 伊爾庫次克 (貝加爾湖畔副極地)
+      const ruYakutskMM         = sampleMonthly([  9,   8,   7,  10,  21,  38,  41,  38,  28,  19,  16,  12], m); // 雅庫次克 (東西伯利亞極端大陸性)
+      const ruVladivostokMM     = sampleMonthly([ 14,  18,  25,  43,  75, 112, 155, 156, 118,  62,  35,  19], m); // 海參崴 (遠東太平洋溫帶季風)
+      const ruMurmanskMM        = sampleMonthly([ 30,  22,  23,  24,  37,  55,  70,  72,  53,  51,  38,  35], m); // 摩爾曼斯克 (北極圈內副極地)
+      const ruNizhnyNovgorodMM  = sampleMonthly([ 48,  39,  39,  42,  53,  75,  77,  70,  60,  63,  54,  49], m); // 下諾夫哥羅德 (伏爾加河中游)
+      const ruRostovMM          = sampleMonthly([ 59,  44,  48,  47,  52,  61,  48,  41,  45,  47,  52,  61], m); // 頓河畔羅斯托夫 (南俄平原)
+      const ruKrasnodarMM       = sampleMonthly([ 74,  54,  60,  58,  66,  83,  58,  44,  51,  65,  68,  79], m); // 克拉斯諾達爾 (北高加索)
+      const ruVolgogradMM       = sampleMonthly([ 39,  30,  31,  32,  38,  39,  36,  25,  28,  33,  36,  40], m); // 伏爾加格勒 (伏爾加河下游乾旱過渡)
+      const ruAstrakhanMM       = sampleMonthly([ 16,  12,  17,  21,  26,  24,  19,  18,  19,  20,  19,  18], m); // 阿斯特拉罕 (裏海北岸冷半乾旱 BSk)
+      const ruArkhangelskMM     = sampleMonthly([ 41,  31,  33,  37,  50,  65,  74,  77,  64,  66,  55,  49], m); // 阿爾漢格爾斯克 (白海沿岸副極地)
+      const ruKrasnoyarskMM     = sampleMonthly([ 18,  15,  18,  30,  49,  64,  83,  70,  50,  43,  34,  25], m); // 克拉斯諾亞爾斯克 (中西伯利亞副極地)
+      const ruSamaraMM          = sampleMonthly([ 46,  36,  35,  38,  42,  57,  52,  46,  47,  53,  48,  48], m); // 薩馬拉 (伏爾加河流域大陸性)
+      const ruUlanUdeMM         = sampleMonthly([  6,   4,   4,   8,  19,  41,  65,  62,  29,   9,  10,  10], m); // 烏蘭烏德 (外貝加爾乾冷盆地)
+      const ruKhabarovskMM      = sampleMonthly([ 15,  13,  22,  44,  69,  90, 132, 145,  90,  44,  25,  19], m); // 伯力/哈巴羅夫斯克 (遠東黑龍江畔溫帶季風)
+
+      // 中國、東亞與東南亞 10 大代表城市真實逐月降雨量 (mm): Climate-Data.org / 各國氣象基準
+      const asBeijingMM         = sampleMonthly([  3,   5,   9,  25,  36,  75, 176, 140,  50,  23,  10,   2], m); // 北京 (華北溫帶季風)
+      const asShanghaiMM        = sampleMonthly([ 74,  69,  95,  84,  91, 212, 160, 166, 107,  61,  55,  45], m); // 上海 (華東副熱帶季風)
+      const asTaipeiMM          = sampleMonthly([ 94, 172, 178, 172, 246, 326, 245, 322, 312, 152,  89,  73], m); // 台北 (台灣副熱帶濕潤季風)
+      const asTokyoMM           = sampleMonthly([ 59,  57, 116, 134, 140, 168, 154, 155, 225, 235,  96,  58], m); // 東京 (日本副熱帶濕潤)
+      const asSeoulMM           = sampleMonthly([ 17,  28,  41,  78, 102, 134, 414, 348, 142,  52,  53,  25], m); // 首爾 (朝鮮半島溫帶季風)
+      const asBangkokMM         = sampleMonthly([ 13,  20,  42,  91, 220, 155, 160, 197, 334, 292,  57,  10], m); // 曼谷 (中南半島熱帶草原)
+      const asHoChiMinhMM       = sampleMonthly([ 14,   4,  11,  50, 218, 312, 294, 270, 327, 267, 117,  48], m); // 胡志明市 (越南南部熱帶草原)
+      const asSingaporeMM       = sampleMonthly([221, 105, 152, 155, 171, 132, 154, 148, 157, 161, 250, 319], m); // 新加坡 (赤道熱帶雨林)
+      const asJakartaMM         = sampleMonthly([300, 300, 210, 148, 114,  92,  64,  43,  67, 112, 142, 200], m); // 雅加達 (南半球爪哇熱帶季風)
+      const asManilaMM          = sampleMonthly([ 17,  14,  22,  31, 140, 253, 420, 432, 355, 195, 129,  66], m); // 馬尼拉 (菲律賓熱帶季風)
+
+      // 中亞 6 大代表城市真實逐月降雨量 (mm): Climate-Data.org
+      const caUlaanbaatarMM     = sampleMonthly([  3,   5,   8,  16,  28,  59,  72,  73,  36,  13,   8,   5], m); // 烏蘭巴托 (蒙古乾冷大陸性：夏雨冬乾)
+      const caAstanaMM          = sampleMonthly([ 18,  17,  21,  26,  34,  40,  56,  35,  22,  26,  28,  22], m); // 阿斯塔納 (北哈薩克：冬春乾、7月高峰)
+      const caTashkentMM        = sampleMonthly([ 63,  72,  84, 103,  54,  18,   8,   5,   8,  32,  53,  62], m); // 塔什干 (烏茲別克：冬春多雨、夏極乾)
+      const caBishkekMM         = sampleMonthly([ 39,  46,  64, 126,  85,  46,  27,  22,  24,  45,  50,  42], m); // 比什凱克 (吉爾吉斯天山山麓：春雨高峰)
+      const caDushanbeMM        = sampleMonthly([ 87, 115, 132, 144,  79,  26,  11,   6,  11,  38,  55,  76], m); // 杜尚貝 (塔吉克帕米爾山麓：冬春雨、夏極乾)
+      const caAshgabatMM        = sampleMonthly([ 22,  26,  41,  38,  27,   5,   3,   1,   3,  14,  20,  24], m); // 阿什哈巴特 (土庫曼冷半乾旱 BSk)
+
+      // 輔助函式：將地理經緯度 (lon, lat) 換算為 SVG 座標，方便對照氣候圖測站落點
+      const geoToSvg = (lon, lat) => [
+        120 + ((lon + 180) / 360) * 680,
+        36 + ((90 - lat) / 180) * 376
+      ];
+      const ptUlaanbaatar = geoToSvg(106.9, 47.9);
+      const ptAstana       = geoToSvg(71.4,  51.1);
+      const ptTashkent     = geoToSvg(69.2,  41.3);
+      const ptBishkek      = geoToSvg(74.6,  42.9);
+      const ptDushanbe     = geoToSvg(68.8,  38.6);
+      const ptAshgabat     = geoToSvg(58.4,  38.0);
+
+      const brManausMM   = sampleMonthly([322, 331, 395, 385, 334, 200, 133, 114, 133, 159, 193, 302], m); // 北部/亞馬遜
+      const brSaoLuisMM  = sampleMonthly([226, 307, 440, 418, 293, 164, 118,  36,  18,  20,  32,  84], m); // 東北部沿岸
+      const brSalvadorMM = sampleMonthly([ 69,  72,  94, 162, 189, 158, 129,  95,  75,  71,  70,  51], m); // 薩爾瓦多/巴伊亞
+      const brCuiabaMM   = sampleMonthly([259, 228, 219, 109,  41,  12,   7,  13,  55, 142, 187, 226], m); // 中西部
+      const brRioMM      = sampleMonthly([114, 105, 103, 137,  86,  80,  56,  51,  87,  88,  96, 169], m); // 東南部
+
+      // 全域三階段分層佇列：避免後畫城市的淡橘外圈蓋掉鄰近城市的草綠內圈而產生斑點
+      const orangeQueue = [];
+      const greenQueue = [];
+      const blueQueue = [];
+
+      const queueCityPrecip = (cx, cy, rx, ry, rotDeg, mm, smoothEdge = false) => {
+        if (mm >= 25) {
+          const s = smoothEdge
+            ? lerp(0.0, 1.05, smoothstep(25.5, 42, mm))
+            : lerp(0.75, 1.0, smoothstep(25, 60, mm));
+          if (s > 0.04) orangeQueue.push([cx, cy, rx * s, ry * s, rotDeg]);
+        }
+        if (mm >= 50) {
+          const s = smoothEdge
+            ? lerp(0.0, 0.98, smoothstep(50, 88, mm))
+            : lerp(0.58, 0.96, smoothstep(50, 130, mm));
+          if (s > 0.04) greenQueue.push([cx, cy, rx * s, ry * s, rotDeg]);
+        }
+        if (mm >= 145) {
+          const s = smoothEdge
+            ? lerp(0.0, 0.85, smoothstep(145, 220, mm))
+            : lerp(0.38, 0.82, smoothstep(145, 280, mm));
+          if (s > 0.04) blueQueue.push([cx, cy, rx * s, ry * s, rotDeg]);
+        }
+      };
+
+      // 連續色帶插值器：將廣闊大陸（如歐俄至西伯利亞、遠東）的測站串成平滑連續色塊，徹底消除斑點狀斷裂
+      const queueContinuousBelt = (nodes, steps = 6) => {
+        for (let i = 0; i < nodes.length - 1; i++) {
+          const a = nodes[i], b = nodes[i + 1];
+          const count = (i === nodes.length - 2) ? steps : steps - 1;
+          for (let k = 0; k <= count; k++) {
+            const t = k / steps;
+            queueCityPrecip(
+              lerp(a[0], b[0], t),
+              lerp(a[1], b[1], t),
+              lerp(a[2], b[2], t),
+              lerp(a[3], b[3], t),
+              lerp(a[4], b[4], t),
+              lerp(a[5], b[5], t),
+              true
+            );
+          }
+        }
+      };
+
+      // 1. 排入巴西 5 大代表城市
+      queueCityPrecip(324, 222, 42, 26,  -6, brManausMM);
+      queueCityPrecip(360, 232, 22, 15,   8, brSaoLuisMM);
+      queueCityPrecip(370, 252, 15, 16,  12, brSalvadorMM);
+      queueCityPrecip(338, 260, 28, 24,  -8, brCuiabaMM);
+      queueCityPrecip(356, 274, 24, 18, -12, brRioMM);
+
+      // 2. 排入北美洲 10 大代表城市
+      queueCityPrecip(296, 136, 24, 18, -10, naNewYorkMM);
+      queueCityPrecip(288, 174, 16, 15,   0, naMiamiMM);
+      queueCityPrecip(268, 130, 22, 16,   0, naChicagoMM);
+      queueCityPrecip(252, 164, 24, 16,   0, naHoustonMM);
+      queueCityPrecip(204, 152, 16, 14, -18, naLosAngelesMM);
+      queueCityPrecip(202, 118, 15, 14, -14, naSeattleMM);
+      queueCityPrecip(282, 122, 22, 14,  -4, naTorontoMM);
+      queueCityPrecip(196, 108, 18, 14, -16, naVancouverMM);
+      queueCityPrecip(242, 188, 20, 14,   8, naMexicoCityMM);
+
+      // 3. 排入歐洲 15 大代表城市
+      queueCityPrecip(494, 100, 22, 15, -10, euStockholmMM);
+      queueCityPrecip(459, 115, 14, 11,  -8, euLondonMM);
+      queueCityPrecip(464, 122, 14, 11,  -4, euParisMM);
+      queueCityPrecip(470, 114, 13, 10,   0, euAmsterdamMM);
+      queueCityPrecip(485, 114, 14, 10,   0, euBerlinMM);
+      queueCityPrecip(487, 119, 12,  9,   2, euPragueMM);
+      queueCityPrecip(496, 125, 15, 11,   4, euBudapestMM);
+      queueCityPrecip(491, 123, 12,  9,   4, euViennaMM);
+      queueCityPrecip(482, 123, 12,  9,  -2, euMunichMM);
+      queueCityPrecip(476, 125, 12,  9,  -4, euZurichMM);
+      queueCityPrecip(453, 140, 12,  9,   0, euMadridMM);
+      queueCityPrecip(443, 143, 10, 11,   6, euLisbonMM);
+      queueCityPrecip(464, 138, 11,  9,  -6, euBarcelonaMM);
+      queueCityPrecip(484, 137, 14, 11, -18, euRomeMM);
+      queueCityPrecip(505, 145, 15, 11, -10, euAthensMM);
+
+      // 4. 俄羅斯（歐俄、烏拉山、西伯利亞至遠東太平洋岸）連續緯向色帶：對照 SWF 原圖消除斑點
+      const ruNorthUralsMM  = 0.55 * ruArkhangelskMM + 0.45 * ruYekaterinburgMM;
+      const ruNorthWestSibMM = 0.62 * ruNovosibirskMM + 0.38 * ruYakutskMM;
+      const ruNorthCentSibMM = 0.55 * ruKrasnoyarskMM + 0.45 * ruYakutskMM;
+      const ruOkhotskMM     = 0.55 * ruYakutskMM + 0.45 * ruKhabarovskMM;
+      const ruKamchatkaMM   = lerp(22, 74, nhSummer); // 冬季乾冷 <25mm、夏季受太平洋水氣影響轉草綠/淡橘
+
+      // (a) 北亞寒帶／北西伯利亞連續帶 (摩爾曼斯克 -> 阿爾漢格爾斯克 -> 北烏拉山 -> 北西伯利亞 -> 雅庫次克 -> 鄂霍次克 -> 堪察加)
+      queueContinuousBelt([
+        [516,  78, 26, 15,  -6, ruMurmanskMM],
+        [538,  86, 28, 16,  -2, ruArkhangelskMM],
+        [566,  89, 30, 17,   0, ruNorthUralsMM],
+        [604,  89, 34, 18,   0, ruNorthWestSibMM],
+        [646,  89, 36, 18,   0, ruNorthCentSibMM],
+        [702,  92, 40, 20,  -2, ruYakutskMM],
+        [740,  96, 32, 18,  -6, ruOkhotskMM],
+        [764, 106, 26, 16, -18, ruKamchatkaMM]
+      ], 7);
+
+      // (b) 中緯度泰加林過渡帶 (聖彼得堡 -> 下諾夫哥羅德 -> 葉卡捷琳堡北 -> 西西伯利亞中部 -> 中西伯利亞 -> 外貝加爾北 -> 鄂霍次克南)
+      queueContinuousBelt([
+        [512,  98, 26, 16,  -4, ruStPetersburgMM],
+        [542, 101, 28, 17,   0, ruNizhnyNovgorodMM],
+        [574, 100, 32, 18,   0, 0.88 * ruYekaterinburgMM],
+        [612, 101, 36, 19,   0, 0.94 * ruNovosibirskMM],
+        [642, 101, 36, 19,   0, 0.95 * ruKrasnoyarskMM],
+        [676, 104, 34, 18,   2, 0.52 * ruIrkutskMM + 0.48 * ruYakutskMM],
+        [718, 109, 32, 18,  -8, 0.45 * ruYakutskMM + 0.55 * ruKhabarovskMM],
+        [748, 110, 26, 16, -14, ruKamchatkaMM]
+      ], 7);
+
+      // (c) 主大陸／西伯利亞大鐵路至遠東季風連續帶 (莫斯科 -> 喀山 -> 薩馬拉 -> 葉卡捷琳堡 -> 新西伯利亞 -> 克拉斯諾亞爾斯克 -> 伊爾庫次克 -> 烏蘭烏德 -> 伯力 -> 海參崴)
+      queueContinuousBelt([
+        [504, 110, 24, 16,  -2, 0.5 * euBerlinMM + 0.5 * ruMoscowMM],
+        [530, 109, 26, 17,   0, ruMoscowMM],
+        [552, 110, 26, 17,   0, 0.55 * ruKazanMM + 0.45 * ruSamaraMM],
+        [575, 108, 28, 18,   0, 0.86 * ruYekaterinburgMM], // 冬季於烏拉山脈東緣平滑收斂為 <25mm
+        [615, 111, 34, 19,  -2, 0.96 * ruNovosibirskMM],
+        [638, 110, 34, 19,  -2, ruKrasnoyarskMM],
+        [656, 115, 28, 17,  -2, ruIrkutskMM],
+        [668, 117, 28, 17,   4, ruUlanUdeMM],
+        [694, 120, 30, 17,  -6, 0.45 * ruUlanUdeMM + 0.55 * ruKhabarovskMM],
+        [716, 122, 28, 17, -16, ruKhabarovskMM],
+        [709, 133, 24, 16, -26, ruVladivostokMM]
+      ], 7);
+
+      // (d) 南俄平原至北高加索／黑海連續帶 (莫斯科南 -> 伏爾加格勒 -> 羅斯托夫 -> 克拉斯諾達爾 -> 索契)
+      queueContinuousBelt([
+        [528, 115, 22, 14,   0, ruMoscowMM],
+        [544, 121, 18, 12,   0, ruVolgogradMM],
+        [535, 125, 16, 11,  -6, ruRostovMM],
+        [533, 129, 15, 10, -12, ruKrasnodarMM],
+        [537, 133, 13,  9, -24, ruSochiMM]
+      ], 5);
+
+      // 5. 中國、東亞與東南亞連續季風色帶（結合 10 大代表城市實測雨量，避免斑點並精準呈現南北乾濕季反轉）
+      // (a) 東北—華北—華東—華南至中南半島大陸季風帶 (海參崴 -> 東北 -> 北京 -> 華東/上海 -> 華南 -> 中南半島北緣 -> 曼谷 -> 胡志明市)
+      queueContinuousBelt([
+        [709, 133, 20, 14, -24, ruVladivostokMM],
+        [695, 136, 20, 14, -18, 0.55 * asBeijingMM + 0.45 * asSeoulMM],
+        [680, 141, 22, 14, -12, asBeijingMM],
+        [684, 150, 22, 14, -10, 0.48 * asBeijingMM + 0.52 * asShanghaiMM],
+        [688, 159, 24, 15, -14, asShanghaiMM],
+        [676, 169, 24, 15, -18, 0.55 * asShanghaiMM + 0.45 * asTaipeiMM],
+        [661, 182, 20, 14, -15, 0.35 * asShanghaiMM + 0.65 * asBangkokMM],
+        [650, 195, 18, 14,  -6, asBangkokMM],
+        [662, 201, 16, 13,  -8, asHoChiMinhMM]
+      ], 5);
+
+      // (b) 朝鮮半島、日本列島、台灣與菲律賓島弧季風帶
+      queueContinuousBelt([
+        [700, 146, 14, 11, -20, asSeoulMM],
+        [713, 151, 15, 10, -25, 0.35 * asSeoulMM + 0.65 * asTokyoMM],
+        [724, 150, 16, 11, -32, asTokyoMM]
+      ], 4);
+      queueCityPrecip(690, 172, 12, 10, -18, asTaipeiMM);
+      queueCityPrecip(689, 194, 14, 15,  -6, asManilaMM);
+
+      // (b-2) 中亞 6 大代表城市連續帶：北哈薩克/蒙古夏雨帶與天山-帕米爾-卡拉庫姆冬春雨/夏乾帶
+      queueContinuousBelt([
+        [ptAstana[0],       ptAstana[1],       24, 15,  -4, caAstanaMM],
+        [626, 128, 24, 14,  -2, 0.5 * caAstanaMM + 0.5 * caUlaanbaatarMM],
+        [ptUlaanbaatar[0],  ptUlaanbaatar[1],  24, 15,   4, caUlaanbaatarMM]
+      ], 5);
+      queueContinuousBelt([
+        [ptAshgabat[0],     ptAshgabat[1],     18, 11,  -8, caAshgabatMM],
+        [ptDushanbe[0],     ptDushanbe[1],     18, 12,  -4, caDushanbeMM],
+        [ptTashkent[0],     ptTashkent[1],     18, 11,  -6, caTashkentMM],
+        [ptBishkek[0],      ptBishkek[1],      18, 11,  -8, caBishkekMM]
+      ], 4);
+
+      // (c) 馬來半島、新加坡、印尼群島（雅加達反季特徵）與婆羅洲／新幾內亞赤道雨林帶
+      queueContinuousBelt([
+        [651, 206, 13, 11, -12, 0.5 * asBangkokMM + 0.5 * asSingaporeMM],
+        [656, 221, 18, 12, -22, asSingaporeMM],
+        [662, 237, 20, 10,  10, asJakartaMM]
+      ], 4);
+      queueContinuousBelt([
+        [674, 222, 18, 13,   0, 0.6 * asSingaporeMM + 0.4 * asJakartaMM], // 婆羅洲/蘇拉威西
+        [726, 228, 24, 11,  12, lerp(210, 145, nhSummer)]                 // 新幾內亞
+      ], 4);
+
+      // ================= 第一階段渲染：全圖 25 - 50 mm (淡橘 #f5c191) =================
+      // 土耳其、高加索至伊朗／中亞天山冬季西風雨帶 (對照 SWF 一月截圖的連續彎曲色帶)
+      if (winterWesterlies > 0.08) {
+        drawEll(536, 141, 16 + winterWesterlies * 24, 8 + winterWesterlies * 9, 14, '#f5c191');
+        drawEll(574, 148, 20 + winterWesterlies * 34, 9 + winterWesterlies * 10, 6, '#f5c191');
+        drawEll(ptBishkek[0], ptBishkek[1], 16 + winterWesterlies * 28, 10 + winterWesterlies * 13, -18, '#f5c191');
+      }
+      // 非洲、南亞（印度半島至孟加拉灣，不外溢覆蓋中南半島冬季乾區）、澳洲 (25 - 50 mm)
+      drawEll(lerp(496, 476, nhSummer), lerp(256, 202, nhSummer), lerp(50, 60, nhSummer), lerp(38, 30, nhSummer), -8, '#f5c191');
+      drawEll(lerp(618, 620, monsoon), lerp(206, 180, monsoon), lerp(12, 34, monsoon), lerp(10, 26, monsoon), -6, '#f5c191');
+      if (shSummer > 0.12) {
+        drawEll(728, 252, 10 + shSummer * 34, 8 + shSummer * 14, 0, '#f5c191');
+        drawEll(760, 274, 8 + shSummer * 18, 12 + shSummer * 28, -8, '#f5c191');
+      } else {
+        drawEll(756, 286, 12, 14, 0, '#f5c191');
+      }
+      for (const [cx, cy, rx, ry, rot] of orangeQueue) {
+        drawEll(cx, cy, rx, ry, rot, '#f5c191');
+      }
+
+      // ================= 第二階段渲染：全圖 50 - 150 mm (草綠 #6ab85e) =================
+      // 高加索至伊朗南裏海／中亞天山冬季西風綠帶 (對照 SWF 一月截圖)
+      if (winterWesterlies > 0.14) {
+        drawEll(538, 140, 10 + winterWesterlies * 18, 5 + winterWesterlies * 6, 16, '#6ab85e');
+        drawEll(574, 148, 12 + winterWesterlies * 24, 5 + winterWesterlies * 7, 8, '#6ab85e');
+        drawEll(ptBishkek[0], ptBishkek[1], 12 + winterWesterlies * 20, 7 + winterWesterlies * 10, -20, '#6ab85e');
+      }
+      // 非洲、南亞（印度半島與斯里蘭卡）、澳洲 (50 - 150 mm)
+      drawEll(lerp(498, 476, nhSummer), lerp(258, 202, nhSummer), lerp(40, 46, nhSummer), lerp(32, 22, nhSummer), -8, '#6ab85e');
+      if (shSummer > 0.15) drawEll(516, 268, 26 * shSummer, 26 * shSummer, -10, '#6ab85e');
+      drawEll(lerp(618, 620, monsoon), lerp(208, 180, monsoon), lerp(8, 28, monsoon), lerp(7, 22, monsoon), -6, '#6ab85e');
+      if (shSummer > 0.15) {
+        drawEll(728, 250, 8 + shSummer * 28, 6 + shSummer * 11, 0, '#6ab85e');
+        drawEll(762, 270, 6 + shSummer * 13, 10 + shSummer * 24, -8, '#6ab85e');
+      }
+      for (const [cx, cy, rx, ry, rot] of greenQueue) {
+        drawEll(cx, cy, rx, ry, rot, '#6ab85e');
+      }
+
+      // ================= 第三階段渲染：全圖 > 150 mm (藍紫 #6882f2) =================
+      drawEll(lerp(498, 474, nhSummer), lerp(248, 204, nhSummer), lerp(24, 30, nhSummer), lerp(18, 15, nhSummer), 0, '#6882f2');
+      if (shSummer > 0.22) drawEll(514, lerp(248, 262, shSummer), shSummer * 22, shSummer * 16, 0, '#6882f2');
+      if (monsoon > 0.15) {
+        drawEll(620, lerp(202, 176, monsoon), 3 + monsoon * 24, 3 + monsoon * 17, -6, '#6882f2'); // 印度西岸至孟加拉夏季強季風雨帶
+      }
+      if (shSummer > 0.22) {
+        drawEll(726, 248, shSummer * 20, shSummer * 8, 0, '#6882f2');
+        drawEll(762, 260, shSummer * 8, shSummer * 12, 0, '#6882f2');
+      }
+      for (const [cx, cy, rx, ry, rot] of blueQueue) {
+        drawEll(cx, cy, rx, ry, rot, '#6882f2');
+      }
+
+      // ================= 地理乾旱盆地／夏乾核心保護 (< 25 mm 維持淡黃色) =================
+      // 南歐與伊比利半島夏季乾旱核心保護
+      if (euLisbonMM < 25)    drawEll(443, 143,  8,  9,   6, '#f7f29e');
+      if (euMadridMM < 25)    drawEll(453, 140, 10,  8,   0, '#f7f29e');
+      if (euBarcelonaMM < 25) drawEll(464, 138,  9,  7,  -6, '#f7f29e');
+      if (euRomeMM < 25)      drawEll(484, 138, 11,  9, -18, '#f7f29e');
+      if (euAthensMM < 25)    drawEll(505, 145, 13, 10, -10, '#f7f29e');
+
+      // 裏海北岸（阿斯特拉罕）至哈薩克／塔里木／戈壁內陸乾旱帶保護（確保西伯利亞南緣邊界平滑乾淨）
+      if (ruAstrakhanMM < 25) {
+        drawEll(562, 128, 18, 9, -4, '#f7f29e');
+      }
+      drawEll(634, 136, 20, 8, 2, '#f7f29e'); // 塔里木／戈壁內陸乾燥區 (<25mm)，避免覆蓋中亞冬春雨帶
+      if (caAshgabatMM < 25) drawEll(ptAshgabat[0], ptAshgabat[1], 14, 8, -8, '#f7f29e');
+      if (caTashkentMM < 25) drawEll(ptTashkent[0], ptTashkent[1], 12, 8, -6, '#f7f29e');
+      if (caBishkekMM < 25)  drawEll(ptBishkek[0],  ptBishkek[1],  10, 7, -8, '#f7f29e');
+      if (caDushanbeMM < 25) drawEll(ptDushanbe[0], ptDushanbe[1], 11, 7, -4, '#f7f29e');
+      if (caAstanaMM < 25)   drawEll(ptAstana[0],   ptAstana[1],   14, 8, -4, '#f7f29e');
+      if (caUlaanbaatarMM < 25) drawEll(ptUlaanbaatar[0], ptUlaanbaatar[1], 14, 8, 4, '#f7f29e');
+
+      // 華北（北京 10–3 月 < 25mm）與中南半島（曼谷、胡志明市 12–3 月乾季 < 25mm）乾燥核心保護
+      if (asBeijingMM < 24) {
+        const bjDry = smoothstep(24, 8, asBeijingMM);
+        drawEll(676, 140, bjDry * 18, bjDry * 11, -8, '#f7f29e');
+      }
+      if (asBangkokMM < 25) {
+        const bkkDry = smoothstep(25, 12, asBangkokMM);
+        drawEll(650, 195, bkkDry * 14, bkkDry * 11, -6, '#f7f29e');
+      }
+      if (asHoChiMinhMM < 25) {
+        const hcmDry = smoothstep(25, 10, asHoChiMinhMM);
+        drawEll(662, 201, hcmDry * 13, hcmDry * 10, -8, '#f7f29e');
+      }
+
+      // 鳳凰城熱帶沙漠乾旱核心 (全年 2–26 mm)
+      if (naPhoenixMM < 35) {
+        drawEll(224, 154, 16, 12, 0, '#f7f29e');
+      }
+
+      // 庫亞巴 / 巴西高原乾季核心 (6–8月僅 7–13 mm)
+      if (brCuiabaMM < 45) {
+        const dryCore = smoothstep(45, 10, brCuiabaMM);
+        drawEll(340, 258, dryCore * 22, dryCore * 16, 12, '#f7f29e');
+      }
+      ctx.restore();
+
+      // 2. 用真實世界地圖生成的陸地遮罩進行 pixel-perfect 裁切，海洋 100% 透明
+      if (landMaskReady && landMaskCanvas) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.drawImage(landMaskCanvas, 0, 0);
+        ctx.restore();
+      }
+    }
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    // 週期性距離計算 (0~12 月首尾相接)
+    function monthWeight(m, center, width) {
+      let d = Math.abs(m - center);
+      if (d > 6) d = 12 - d;
+      return smoothstep(width, 0, d);
+    }
+
+    function renderPressureSystems(season) {
+      const pressGroup = document.getElementById('Pressure_Ani');
+      if (!pressGroup) return;
+
+      // monthVal: 0 (Jan) ~ 12 (Dec 循環回 Jan)
+      const m = ((currentMonth % 12) + 12) % 12;
+      // 連續季節權重：nhSummer 在 7 月 (m=6) 為 1，1 月 (m=0) 為 0
+      const nhSummer = 0.5 - 0.5 * Math.cos((m / 12) * Math.PI * 2);
+      const winter = 1 - nhSummer;
+      let pHtml = '';
+
+      const drawIso = (d, op = 0.82, sw = 1.1) => {
+        if (op <= 0.02) return;
+        pHtml += `<path d="${d}" fill="none" stroke="#1e293b" stroke-width="${sw}" stroke-opacity="${op.toFixed(3)}" />`;
+      };
+
+      const drawEllipseIso = (cx, cy, rx, ry, rot = 0, op = 0.82, sw = 1.1) => {
+        if (op <= 0.02 || rx <= 1 || ry <= 1) return;
+        pHtml += `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})" fill="none" stroke="#1e293b" stroke-width="${sw}" stroke-opacity="${op.toFixed(3)}" />`;
+      };
+
+      const drawLabel = (x, y, text, op = 0.95) => {
+        if (op <= 0.02) return;
+        const fill = text === 'H' ? '#1d4ed8' : '#dc2626';
+        pHtml += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="14" fill="${fill}" fill-opacity="${op.toFixed(3)}">${text}</text>`;
+      };
+
+      // 1. 阿留申低壓 (Aleutian Low) - 冬季強，夏季平滑淡出
+      const alOp = smoothstep(0.18, 0.65, winter);
+      drawEllipseIso(150, 94, lerp(18, 34, winter), lerp(10, 18, winter), -6, alOp * 0.84);
+      drawEllipseIso(152, 96, lerp(32, 50, winter), lerp(18, 28, winter), -4, smoothstep(0.45, 0.85, winter) * 0.82);
+      drawLabel(148, 94, 'L', alOp * 0.95);
+
+      // 2. 格陵蘭 / 冰島低壓 (Icelandic Low) - 非對稱平滑曲線：冬季最外圈在英國北側維持 60°N 以北（不影響英國），並向東北延伸覆蓋北歐（斯堪地那維亞）
+      // 冬季內核圈（10–3 月淡入，包圍格陵蘭東南岸與丹麥海峽）
+      const icInEx = lerp(438, 412, nhSummer);
+      const icInnerPath = `M 366 69 C 366 58, 382 53, 402 53 C 422 53, ${(icInEx + 2).toFixed(1)} 58, ${icInEx.toFixed(1)} 65 C ${(icInEx - 2).toFixed(1)} 73, 418 80, 398 80 C 378 80, 366 76, 366 69 Z`;
+      drawIso(icInnerPath, smoothstep(0.35, 0.68, winter) * 0.85);
+
+      // 常駐主圈（夏季收斂為格陵蘭單一閉合圈，冬季向東延伸至冰島與挪威海）
+      const icMidWx = lerp(346, 344, nhSummer), icMidWy = lerp(66, 70, nhSummer);
+      const icMidNx = lerp(412, 386, nhSummer), icMidNy = lerp(32, 43, nhSummer);
+      const icMidEx = lerp(476, 424, nhSummer), icMidEy = 66;
+      const icMidSx = lerp(390, 380, nhSummer), icMidSy = lerp(91, 93, nhSummer);
+      const icMidPath = `M ${icMidWx.toFixed(1)} ${icMidWy.toFixed(1)} ` +
+        `C ${icMidWx.toFixed(1)} ${(icMidWy - 18).toFixed(1)}, ${(icMidNx - 34).toFixed(1)} ${icMidNy.toFixed(1)}, ${icMidNx.toFixed(1)} ${icMidNy.toFixed(1)} ` +
+        `C ${(icMidNx + 36).toFixed(1)} ${icMidNy.toFixed(1)}, ${(icMidEx + 4).toFixed(1)} ${(icMidEy - 15).toFixed(1)}, ${icMidEx.toFixed(1)} ${icMidEy.toFixed(1)} ` +
+        `C ${(icMidEx - 4).toFixed(1)} ${(icMidEy + 15).toFixed(1)}, ${(icMidSx + 34).toFixed(1)} ${(icMidSy - 4).toFixed(1)}, ${icMidSx.toFixed(1)} ${icMidSy.toFixed(1)} ` +
+        `C ${(icMidSx - 30).toFixed(1)} ${(icMidSy + 3.5).toFixed(1)}, ${icMidWx.toFixed(1)} ${(icMidWy + 16).toFixed(1)}, ${icMidWx.toFixed(1)} ${icMidWy.toFixed(1)} Z`;
+      drawIso(icMidPath, 0.84);
+
+      // 冬季最外圈（11–3 月出現：於蘇格蘭北方 y≈94–95 掠過不觸及英國，往東北延伸至 x≈510 涵蓋挪威與北歐）
+      const icOutEx = lerp(494, 510, winter);
+      const icOutEy = lerp(74, 76, winter);
+      const icOuterPath = `M 328 66 ` +
+        `C 328 42, 368 28, 420 28 ` +
+        `C 476 28, ${(icOutEx + 6).toFixed(1)} ${(icOutEy - 19).toFixed(1)}, ${icOutEx.toFixed(1)} ${icOutEy.toFixed(1)} ` +
+        `C ${(icOutEx - 6).toFixed(1)} ${(icOutEy + 19).toFixed(1)}, 436 95, 388 100 ` +
+        `C 350 104, 328 88, 328 66 Z`;
+      drawIso(icOuterPath, smoothstep(0.48, 0.82, winter) * 0.83);
+
+      drawLabel(lerp(388, 372, nhSummer), lerp(68, 73, nhSummer), 'L', 0.95);
+
+      // 3. 北美冬季高壓 (North American High) - 連續淡入淡出
+      const naOp = smoothstep(0.32, 0.72, winter);
+      drawEllipseIso(252, 84, 18, 24, -22, naOp * 0.82);
+      drawLabel(252, 84, 'H', naOp * 0.95);
+
+      // 4. 北太平洋副熱帶高壓 (North Pacific High) - 夏季北移擴張至2層
+      const npX = lerp(196, 182, nhSummer);
+      const npY = lerp(152, 134, nhSummer);
+      drawEllipseIso(npX, npY, lerp(24, 30, nhSummer), lerp(16, 24, nhSummer), -10, 0.82);
+      drawEllipseIso(npX, npY + 2, lerp(38, 50, nhSummer), lerp(24, 38, nhSummer), -8, smoothstep(0.12, 0.55, nhSummer) * 0.84);
+      drawLabel(npX, npY, 'H', 0.94);
+
+      // 5. 北大西洋副熱帶高壓 (Azores / Bermuda High) - 連續形變
+      const natX = lerp(378, 362, nhSummer);
+      const natY = lerp(154, 148, nhSummer);
+      drawEllipseIso(natX, natY, lerp(26, 30, nhSummer), lerp(14, 18, nhSummer), -8, 0.84);
+      drawEllipseIso(natX - 24 * winter, natY + 2, lerp(102, 68, nhSummer), lerp(24, 28, nhSummer), -4, 0.80);
+      drawLabel(natX, natY, 'H', 0.95);
+
+      // 6. 中美洲/東太平洋低壓 (L) - 連續南北微移
+      drawEllipseIso(246, lerp(198, 186, nhSummer), 30, 12, -2, 0.78);
+      drawLabel(246, lerp(198, 186, nhSummer), 'L', 0.9);
+
+      // 7. 西伯利亞冷高壓 (Siberian High) - 冬季強大(2層)，夏季平滑消失
+      const sibOp = smoothstep(0.22, 0.65, winter);
+      drawEllipseIso(665, 114, lerp(22, 36, winter), lerp(12, 20, winter), 6, sibOp * 0.85);
+      drawEllipseIso(662, 116, lerp(42, 60, winter), lerp(20, 32, winter), 4, smoothstep(0.45, 0.88, winter) * 0.86);
+      drawLabel(668, 114, 'H', sibOp * 0.95);
+
+      // 8. 東北非 / 阿拉伯 / 亞洲熱低壓 (Thermal Low) - 完全連續位移與層數淡入淡出
+      //    中心路徑：1月(524,208) -> 4月(554,180) -> 7月(604,156) -> 10月(548,184) -> 12月(524,208)
+      const thX = lerp(524, 604, Math.pow(nhSummer, 0.85));
+      const thY = lerp(208, 156, Math.pow(nhSummer, 0.9));
+      // 縮放比例 s 隨季節連續變化 (0.35 ~ 1.0)
+      const thScale = lerp(0.38, 1.0, Math.pow(nhSummer, 0.85));
+      const triOuter = `M ${(thX - 88 * thScale).toFixed(1)} ${(thY + 28 * thScale).toFixed(1)} C ${(thX - 65 * thScale).toFixed(1)} ${(thY - 22 * thScale).toFixed(1)}, ${(thX - 5 * thScale).toFixed(1)} ${(thY - 76 * thScale).toFixed(1)}, ${(thX + 34 * thScale).toFixed(1)} ${(thY - 62 * thScale).toFixed(1)} C ${(thX + 74 * thScale).toFixed(1)} ${(thY - 40 * thScale).toFixed(1)}, ${(thX + 94 * thScale).toFixed(1)} ${(thY + 12 * thScale).toFixed(1)}, ${(thX + 58 * thScale).toFixed(1)} ${(thY + 30 * thScale).toFixed(1)} C ${(thX + 4 * thScale).toFixed(1)} ${(thY + 42 * thScale).toFixed(1)}, ${(thX - 60 * thScale).toFixed(1)} ${(thY + 40 * thScale).toFixed(1)}, ${(thX - 88 * thScale).toFixed(1)} ${(thY + 28 * thScale).toFixed(1)} Z`;
+      const triMid = `M ${(thX - 56 * thScale).toFixed(1)} ${(thY + 18 * thScale).toFixed(1)} C ${(thX - 38 * thScale).toFixed(1)} ${(thY - 12 * thScale).toFixed(1)}, ${(thX + 2 * thScale).toFixed(1)} ${(thY - 44 * thScale).toFixed(1)}, ${(thX + 26 * thScale).toFixed(1)} ${(thY - 34 * thScale).toFixed(1)} C ${(thX + 48 * thScale).toFixed(1)} ${(thY - 20 * thScale).toFixed(1)}, ${(thX + 58 * thScale).toFixed(1)} ${(thY + 8 * thScale).toFixed(1)}, ${(thX + 34 * thScale).toFixed(1)} ${(thY + 18 * thScale).toFixed(1)} C ${(thX - 4 * thScale).toFixed(1)} ${(thY + 28 * thScale).toFixed(1)}, ${(thX - 40 * thScale).toFixed(1)} ${(thY + 26 * thScale).toFixed(1)}, ${(thX - 56 * thScale).toFixed(1)} ${(thY + 18 * thScale).toFixed(1)} Z`;
+      const triInner = `M ${(thX - 28 * thScale).toFixed(1)} ${(thY + 8 * thScale).toFixed(1)} C ${(thX - 18 * thScale).toFixed(1)} ${(thY - 10 * thScale).toFixed(1)}, ${(thX + 12 * thScale).toFixed(1)} ${(thY - 24 * thScale).toFixed(1)}, ${(thX + 26 * thScale).toFixed(1)} ${(thY - 12 * thScale).toFixed(1)} C ${(thX + 34 * thScale).toFixed(1)} ${(thY + 4 * thScale).toFixed(1)}, ${(thX + 16 * thScale).toFixed(1)} ${(thY + 14 * thScale).toFixed(1)}, ${(thX - 6 * thScale).toFixed(1)} ${(thY + 16 * thScale).toFixed(1)} C ${(thX - 20 * thScale).toFixed(1)} ${(thY + 16 * thScale).toFixed(1)}, ${(thX - 32 * thScale).toFixed(1)} ${(thY + 14 * thScale).toFixed(1)}, ${(thX - 28 * thScale).toFixed(1)} ${(thY + 8 * thScale).toFixed(1)} Z`;
+
+      // 第1層冬季始終存在，隨夏季平滑變形；第2、3層依 nhSummer 權重連續淡入淡出
+      drawEllipseIso(thX, thY, 20, 16, 10, (1 - smoothstep(0.15, 0.55, nhSummer)) * 0.84);
+      drawIso(triInner, smoothstep(0.12, 0.45, nhSummer) * 0.86);
+      drawIso(triMid, smoothstep(0.28, 0.65, nhSummer) * 0.85);
+      drawIso(triOuter, smoothstep(0.45, 0.85, nhSummer) * 0.82);
+      drawLabel(thX, thY, 'L', 0.95);
+
+      // 10. 南大西洋與南印度洋副熱帶高壓 (H) - 消除等壓線交錯，5月初~8月底形成雙核心結構
+      const satY = lerp(266, 260, nhSummer);
+      const sinY = lerp(272, 266, nhSummer);
+      // 5月初 (m=4.0) ~ 8月底 (m=8.0) 為雙核心連接期 (無交錯)
+      const isBridge = m >= 3.6 && m <= 8.4;
+      const bridgeFactor = isBridge
+        ? Math.min(smoothstep(3.6, 4.3, m), 1 - smoothstep(7.7, 8.4, m))
+        : 0;
+
+      // 兩個高壓的獨立內圈始終存在
+      drawEllipseIso(418, satY, lerp(24, 30, nhSummer), 11, 0, 0.86);
+      drawEllipseIso(568, sinY, lerp(22, 28, nhSummer), 11, 0, 0.86);
+
+      if (bridgeFactor > 0.05) {
+        // 5月初~8月底：單一外圈包覆兩者形成「雙核心結構」，絕不畫兩個重疊的外圈
+        const ridge = `M 374 ${satY + 12} C 382 ${satY - 16}, 456 ${satY - 18}, 494 ${satY - 3} C 534 ${sinY - 16}, 604 ${sinY - 14}, 616 ${sinY + 10} C 608 ${sinY + 26}, 538 ${sinY + 26}, 494 ${sinY + 11} C 452 ${satY + 24}, 382 ${satY + 24}, 374 ${satY + 12} Z`;
+        drawIso(ridge, bridgeFactor * 0.88, 1.18);
+      }
+      if (bridgeFactor < 0.95) {
+        // 其餘月份：各自獨立的單核心外圈，與雙核心外圈互斥切換不交錯
+        const sepOp = (1 - bridgeFactor) * 0.78;
+        drawEllipseIso(418, satY, 42, 18, 0, sepOp);
+        drawEllipseIso(568, sinY, 40, 18, 0, sepOp);
+      }
+
+      drawLabel(418, satY, 'H', 0.95);
+      drawLabel(568, sinY, 'H', 0.95);
+
+      // 11. 澳洲內部高壓 (H) - 修正至東澳 (746, 272)，10月原地消失而非向外移出
+      let ausOp = 0;
+      if (m >= 3.8 && m <= 9.6) {
+        ausOp = Math.min(smoothstep(3.8, 4.6, m), 1 - smoothstep(8.7, 9.6, m));
+      }
+      if (ausOp > 0.02) {
+        drawEllipseIso(746, 272, 30, 15, -2, ausOp * 0.85);
+        drawLabel(746, 272, 'H', ausOp * 0.95);
+      }
+
+      // 12. 南半球副極地低壓帶 (60°S, L)
+      const slY = lerp(352, 344, nhSummer);
+      drawEllipseIso(182, slY, 24, 10, 0, 0.82);
+      drawEllipseIso(212, slY, 76, 18, -4, 0.78);
+      drawEllipseIso(496, slY - 4, 30, 11, 0, 0.82);
+      drawEllipseIso(502, slY - 4, 52, 18, -2, 0.78);
+      drawEllipseIso(646, slY - 2, 24, 10, 0, 0.82);
+      drawEllipseIso(652, slY - 2, 54, 16, -2, 0.78);
+      drawLabel(182, slY, 'L', 0.94);
+      drawLabel(496, slY - 4, 'L', 0.94);
+      drawLabel(646, slY - 2, 'L', 0.94);
+
+      pressGroup.innerHTML = pHtml;
+    }
+
+    function renderSideCells(shiftY) {
+      const g = document.getElementById('GlobalCirc_Ani');
+      if (!g) return;
+      // 固定北/南半球 Hadley Cell 剖面的標準高度與寬度，整體平移避免變形
+      const baseEqY = 224 + shiftY * 0.65;
+      const cellH = 68;
+      const cellW = 28;
+      const xAxis = 104;
+      const pfN = baseEqY - 122;
+      const pfS = baseEqY + 122;
+
+      const nTop = baseEqY - cellH;
+      const nBot = baseEqY - 4;
+      const sTop = baseEqY + 4;
+      const sBot = baseEqY + cellH;
+
+      g.innerHTML = `
+        <ellipse cx="96" cy="${pfN.toFixed(1)}" rx="12" ry="4" transform="rotate(38 96 ${pfN.toFixed(1)})" fill="#2563eb" />
+        <ellipse cx="96" cy="${pfS.toFixed(1)}" rx="12" ry="4" transform="rotate(-38 96 ${pfS.toFixed(1)})" fill="#2563eb" />
+        <!-- 北半球 Hadley Cell (對稱半橢圓剖面，無變形) -->
+        <path class="cell-warm-stream" d="M ${xAxis} ${nBot.toFixed(1)} C ${(xAxis - cellW).toFixed(1)} ${(nBot - 6).toFixed(1)}, ${(xAxis - cellW).toFixed(1)} ${(nTop + 6).toFixed(1)}, ${xAxis} ${nTop.toFixed(1)}" stroke="#ef4444" stroke-width="2.4" marker-end="url(#arrowWarm)" />
+        <path class="cell-cold-stream" d="M ${xAxis} ${nTop.toFixed(1)} C ${(xAxis + 4).toFixed(1)} ${(nTop + 18).toFixed(1)}, ${(xAxis + 4).toFixed(1)} ${(nBot - 18).toFixed(1)}, ${xAxis} ${nBot.toFixed(1)}" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arrowCold)" />
+        <!-- 南半球 Hadley Cell (對稱半橢圓剖面，無變形) -->
+        <path class="cell-warm-stream" d="M ${xAxis} ${sTop.toFixed(1)} C ${(xAxis - cellW).toFixed(1)} ${(sTop + 6).toFixed(1)}, ${(xAxis - cellW).toFixed(1)} ${(sBot - 6).toFixed(1)}, ${xAxis} ${sBot.toFixed(1)}" stroke="#ef4444" stroke-width="2.4" marker-end="url(#arrowWarm)" />
+        <path class="cell-cold-stream" d="M ${xAxis} ${sBot.toFixed(1)} C ${(xAxis + 4).toFixed(1)} ${(sBot - 18).toFixed(1)}, ${(xAxis + 4).toFixed(1)} ${(sTop + 18).toFixed(1)}, ${xAxis} ${sTop.toFixed(1)}" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arrowCold)" />
+      `;
+    }
+
+    function buildItczPath(season) {
+      const m = ((currentMonth % 12) + 12) % 12;
+      const nhSummer = 0.5 - 0.5 * Math.cos((m / 12) * Math.PI * 2);
+      const shSummer = 1 - nhSummer;
+      const pts = [];
+      for (let x = 120; x <= 800; x += 10) {
+        // 以連續的 nhSummer / shSummer 權重取代硬性 if 分段，確保一整年平滑無跳動
+        const indiaOffset = Math.exp(-Math.pow((x - 635) / 56, 2)) * lerp(-16, 64, Math.pow(nhSummer, 1.05));
+        const eastAfricaOffset = Math.exp(-Math.pow((x - 535) / 52, 2)) * lerp(-32, 0, smoothstep(0.0, 0.55, nhSummer));
+        const africaBump = Math.exp(-Math.pow((x - 485) / 78, 2)) * lerp(0, 26, smoothstep(0.35, 1.0, nhSummer));
+        const samOffset = Math.exp(-Math.pow((x - 365) / 48, 2)) * lerp(28, 18, nhSummer) * (1 - 2 * smoothstep(0.35, 0.65, nhSummer));
+        const ausDip = Math.exp(-Math.pow((x - 715) / 54, 2)) * lerp(22, 0, smoothstep(0.0, 0.65, nhSummer));
+
+        const y = 224 - season * 15 - indiaOffset - africaBump - eastAfricaOffset + samOffset + ausDip;
+        pts.push(`${x === 120 ? 'M' : 'L'} ${x} ${y.toFixed(1)}`);
+      }
+      return pts.join(' ');
+    }
+
+    function updateScene() {
+      const phase = (currentMonth / 12) * Math.PI * 2;
+      const season = -Math.cos(phase);
+      const shiftY = -season * 24;
+
+      const monthIdx = Math.floor(currentMonth) % 12;
+      if (monthBadge) monthBadge.textContent = `${monthsFull[monthIdx]} · ${monthsZh[monthIdx]}`;
+      if (frameInfo) frameInfo.textContent = `${monthsEn[monthIdx]} · ${monthsZh[monthIdx]}`;
+      if (timeline) timeline.value = currentMonth;
+
+      document.querySelectorAll('.month-tick').forEach(btn => {
+        const isActive = Number(btn.dataset.month) === monthIdx;
+        btn.classList.toggle('text-amber-300', isActive);
+        btn.classList.toggle('font-bold', isActive);
+      });
+
+      const sunDeg = (season * 23.4).toFixed(1);
+      if (sunBadge) {
+        sunBadge.textContent = Math.abs(season) < 0.18
+          ? '太陽直射點：赤道附近 (春秋分)'
+          : season > 0
+            ? `太陽直射點：${sunDeg}°N (北半球夏季)`
+            : `太陽直射點：${Math.abs(sunDeg)}°S (南半球夏季)`;
+      }
+
+      const seasonCodeEl = document.getElementById('season-code');
+      if (seasonCodeEl) seasonCodeEl.textContent = monthCodes[monthIdx];
+      const titleEl = document.getElementById('season-title');
+      const descEl = document.getElementById('season-desc');
+      if (titleEl && descEl) {
+        if (season < -0.45) {
+          titleEl.textContent = '北半球冬季 · 南半球夏季';
+          descEl.innerHTML = '太陽直射南半球，<strong>ITCZ</strong> 南移至南美洲與澳洲；歐亞大陸強烈冷卻形成龐大的<strong>西伯利亞冷高壓 (H)</strong> 與密集等壓線。';
+        } else if (season > 0.45) {
+          titleEl.textContent = '北半球夏季 · 南半球冬季';
+          descEl.innerHTML = '太陽直射北半球，<strong>ITCZ</strong> 在印度與亞洲大幅北抬至 30°N 以上，形成<strong>亞洲熱低壓 (L)</strong> 並帶來 &gt;150mm 的夏季季風強降雨帶。';
+        } else {
+          titleEl.textContent = '春分 / 秋分過渡期';
+          descEl.innerHTML = '太陽直射點接近赤道，全球氣壓等壓線、<strong>ITCZ</strong> 與分層設色降雨帶分布趨於對稱。';
+        }
+      }
+
+      const d = buildItczPath(season);
+      const itczPathEl = document.getElementById('itczPath');
+      const itczShadowEl = document.getElementById('itczShadow');
+      if (itczPathEl) itczPathEl.setAttribute('d', d);
+      if (itczShadowEl) itczShadowEl.setAttribute('d', d);
+      const itczEdgeY = 224 - season * 16 - 12;
+      const itczLabelLeft = document.getElementById('itczLabelLeft');
+      const itczLabelRight = document.getElementById('itczLabelRight');
+      if (itczLabelLeft) itczLabelLeft.setAttribute('y', itczEdgeY.toFixed(1));
+      if (itczLabelRight) itczLabelRight.setAttribute('y', itczEdgeY.toFixed(1));
+
+      renderChoroplethPrecip(season);
+
+      renderPressureSystems(season);
+
+      renderSideCells(shiftY);
+
+      const toggleHidden = (id, cls, hide) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle(cls, hide);
+      };
+      toggleHidden('ITCZ_Ani', 'layer-hidden', !layerState.ITCZ);
+      toggleHidden('Precipitation_Ani', 'layer-hidden', !layerState.Precipitation);
+      toggleHidden('Precip_Legend', 'layer-hidden', !layerState.Precipitation);
+      toggleHidden('Pressure_Ani', 'layer-hidden', !layerState.Pressure);
+      toggleHidden('GlobalCirc_Ani', 'layer-hidden', !layerState.GlobalCirc);
+
+      toggleHidden('General_Lab', 'label-hidden', !labelsVisible);
+      toggleHidden('ITCZ_Lab', 'label-hidden', !(labelsVisible && layerState.ITCZ));
+      toggleHidden('Press_Lab', 'label-hidden', !(labelsVisible && layerState.Pressure));
+      toggleHidden('Circ_Lab', 'label-hidden', !(labelsVisible && layerState.GlobalCirc));
+    }
+
+    function f_playMe() {
+      if (playing) return;
+      playing = true;
+      if (playButton) playButton.textContent = '❚❚';
+      clearInterval(timer);
+      timer = setInterval(() => {
+        currentMonth = (currentMonth + 0.08 * speedMult) % 12;
+        updateScene();
+      }, 45);
+    }
+
+    function f_stopMe() {
+      playing = false;
+      if (playButton) playButton.textContent = '▶';
+      clearInterval(timer);
+    }
+
+    function f_stepForward() {
+      f_stopMe();
+      currentMonth = (Math.floor(currentMonth) + 1) % 12;
+      updateScene();
+    }
+
+    function f_stepBack() {
+      f_stopMe();
+      currentMonth = (Math.floor(currentMonth) + 11) % 12;
+      updateScene();
+    }
+
+    if (playButton) playButton.addEventListener('click', () => playing ? f_stopMe() : f_playMe());
+    const btnStepForward = document.getElementById('stepForward');
+    if (btnStepForward) btnStepForward.addEventListener('click', f_stepForward);
+    const btnStepBack = document.getElementById('stepBack');
+    if (btnStepBack) btnStepBack.addEventListener('click', f_stepBack);
+
+    if (timeline) {
+      timeline.addEventListener('input', (e) => {
+        f_stopMe();
+        currentMonth = Number(e.target.value);
+        updateScene();
+      });
+    }
+
+    document.querySelectorAll('.month-tick').forEach(btn => {
+      btn.addEventListener('click', () => {
+        f_stopMe();
+        currentMonth = Number(btn.dataset.month);
+        updateScene();
+      });
+    });
+
+    const speedSlider = document.getElementById('speed-slider');
+    if (speedSlider) {
+      speedSlider.addEventListener('input', (e) => {
+        speedMult = parseFloat(e.target.value);
+        document.documentElement.style.setProperty('--wind-speed-mult', speedMult);
+        const speedVal = document.getElementById('speed-val');
+        if (speedVal) speedVal.textContent = speedMult.toFixed(1) + 'x';
+      });
+    }
+
+    document.querySelectorAll('.toggle-btn[data-layer]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.layer;
+        layerState[key] = !layerState[key];
+        btn.classList.toggle('active', layerState[key]);
+        updateScene();
+      });
+    });
+
+    document.querySelectorAll('.jump-btn[data-jump]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        f_stopMe();
+        const jumpMap = { '1': 0, '31': 3, '61': 6, '91': 9 };
+        currentMonth = jumpMap[btn.dataset.jump] ?? 0;
+        updateScene();
+      });
+    });
+
+    const btnLabels = document.getElementById('btn-labels-toggle');
+    if (btnLabels) {
+      btnLabels.addEventListener('click', () => {
+        labelsVisible = !labelsVisible;
+        const textEl = document.getElementById('label-toggle-text');
+        const dotEl = document.getElementById('label-dot');
+        if (labelsVisible) {
+          if (textEl) textEl.textContent = '標籤：開 (L_On)';
+          btnLabels.className = 'px-3.5 py-1.5 rounded-xl border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 text-xs font-semibold flex items-center gap-2 transition cursor-pointer';
+          if (dotEl) dotEl.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        } else {
+          if (textEl) textEl.textContent = '標籤：關 (L_Off)';
+          btnLabels.className = 'px-3.5 py-1.5 rounded-xl border border-slate-600 bg-slate-800/80 text-slate-400 hover:text-slate-200 text-xs font-semibold flex items-center gap-2 transition cursor-pointer';
+          if (dotEl) dotEl.className = 'w-2 h-2 rounded-full bg-slate-500';
+        }
+        updateScene();
+      });
+    }
+
+    const btnLicence = document.getElementById('btn-licence');
+    if (btnLicence) {
+      btnLicence.addEventListener('click', () => {
+        const modal = document.getElementById('modal-licence');
+        if (modal) modal.classList.remove('hidden');
+      });
+    }
+    const btnCredits = document.getElementById('btn-credits');
+    if (btnCredits) {
+      btnCredits.addEventListener('click', () => {
+        const modal = document.getElementById('modal-credits');
+        if (modal) modal.classList.remove('hidden');
+      });
+    }
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const modal = document.getElementById(btn.dataset.close);
+        if (modal) modal.classList.add('hidden');
+      });
+    });
+
+    const eVersion = document.getElementById('E_version');
+    if (eVersion) {
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Shift') eVersion.classList.remove('hidden');
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.key === 'Shift') eVersion.classList.add('hidden');
+      });
+    }
+
+    window.onload = function () {
+      updateScene();
+    };
+  </script>
+</body>
+</html>
